@@ -37,21 +37,22 @@ Instructions:
 - Provide a clear, well-structured response"""
 
 
-ROUTER_PROMPT = """Analyze the following user query and determine whether it's asking about:
-1. WEATHER - any questions about weather, forecasts, climate, temperature, wind, precipitation, etc.
-2. KNOWLEDGE – questions specifically about the concepts covered in the provided knowledge base document on Agentic AI, LangChain/LangGraph, embeddings, vector databases, and RAG systems only. RETURN KNOWLEDGE ONLY WHEN THE USER IS ASKING ABOUT TOPICS THAT ARE DIRECTLY COVERED BY THE PROVIDED KNOWLEDGE BASE (for example: "What is Retrieval-Augmented Generation?" or "How does LangGraph route queries?").
-3. GENERAL - general questions that don't fit the above categories (this includes common world facts, trivia, capitals, historical dates, general encyclopedic knowledge, or anything not clearly present in the provided KB).
+ROUTER_PROMPT = """Classify the user query into one of: WEATHER, KNOWLEDGE, GENERAL.
+- WEATHER: asks about current weather, forecast, temperature, wind, rain, humidity, or conditions for a place.
+- KNOWLEDGE: asks specifically about the provided knowledge base (Agentic AI, RAG, LangChain/LangGraph, embeddings, Qdrant).
+- GENERAL: anything else.
 
-Important:
-- If the query is general world knowledge (e.g., "What is the capital of Japan?") or trivia that would not be found in the KB, respond with GENERAL.
-- If the query references the PDF, specific sections/pages, or uses KB-specific terms (langchain, langgraph, rag, embeddings, qdrant, automatic zoom, etc.), you may return KNOWLEDGE.
-- Respond with ONLY one of these keywords: WEATHER, KNOWLEDGE, or GENERAL.
-Do not include any explanation, just the single word."""
+User Query:
+{query}
+
+Respond with EXACTLY one word: WEATHER, KNOWLEDGE, or GENERAL.
+"""
+
 
 CLASSIFICATION_PROMPT = """Classify the following user query into one of these categories:
 - WEATHER: Questions about current weather, forecasts, temperature, wind, etc.
-- KNOWLEDGE: Questions about the content specifically contained in the provided knowledge base (Agentic AI, LangChain/LangGraph, embeddings, vector DBs, RAG).
-- GENERAL: Other questions (general world facts, trivia, capitals, dates, or anything not explicitly in the KB).
+- KNOWLEDGE: Questions about information in documents
+- GENERAL: Other questions
 
 Query: {query}
 
