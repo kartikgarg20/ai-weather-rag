@@ -62,7 +62,19 @@ EMBEDDING_MODEL — e.g. sentence-transformers/all-MiniLM-L6-v2
 
 QDRANT_URL — default http://localhost:6333
 
-LANGSMITH_API_KEY — optional for tracing
+LANGSMITH_API_KEY — optional for tracing (see LANGSMITH_INTEGRATION.md for setup)
+
+LangSmith Integration (Optional)
+
+For tracing and evaluation:
+
+1. Sign up at https://smith.langchain.com
+2. Get your API key from Settings → API Keys
+3. Add to .env: LANGSMITH_API_KEY=lsv2_pt_xxx
+4. Run diagnostic: python scripts/test_langsmith.py
+5. View traces in the LangSmith dashboard
+
+See docs/LANGSMITH_INTEGRATION.md for full setup and troubleshooting.
 
 Project layout (short)
 src/
@@ -82,4 +94,12 @@ Designed to run on a 16 GB machine (use smaller Ollama models if needed).
 
 For deterministic tests, stub the router LLM or monkeypatch external calls.
 
-LangSmith is optional but recommended for run traces, route-accuracy metrics, and groundedness checks — enable by setting LANGSMITH_API_KEY and LANGSMITH_TRACING=true.
+LangSmith is optional but recommended for run traces, route-accuracy metrics, and groundedness checks — see docs/LANGSMITH_INTEGRATION.md for setup and troubleshooting.
+
+Troubleshooting
+
+If LangSmith shows as disabled: Run python scripts/troubleshoot_langsmith.py
+
+If Streamlit app fails to start: Check python scripts/test_langsmith.py output
+
+For detailed LangSmith setup: See docs/LANGSMITH_INTEGRATION.md

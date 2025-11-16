@@ -17,6 +17,7 @@ import streamlit as st
 
 from src.app.graph import PipelineExecutor
 from src.app.state import QueryType
+from src.app.tools.langsmith_client import get_langsmith_client
 from src.cfg.setting import get_settings
 import logging
 
@@ -24,6 +25,9 @@ import logging
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# Initialize LangSmith client manager
+langsmith_manager = get_langsmith_client()
 
 # Page configuration
 st.set_page_config(
@@ -238,6 +242,19 @@ def main():
         st.write(f"**LLM Model:** {settings.LLM_MODEL}")
         st.write(f"**LLM Base URL:** {settings.LLM_BASE_URL}")
         st.write(f"**Vector DB:** {settings.QDRANT_HOST}:{settings.QDRANT_PORT}")
+        
+        # LangSmith Status
+        st.markdown("### LangSmith Status")
+        if langsmith_manager.is_enabled():
+            st.success("✅ LangSmith Enabled")
+            st.caption(f"Project: {settings.LANGSMITH_PROJECT}")
+            st.caption("Traces will be captured and sent to LangSmith")
+        else:
+            st.warning("⚠️ LangSmith Disabled")
+            error_msg = langsmith_manager.get_error_message()
+            if error_msg:
+                st.caption(f"Reason: {error_msg}")
+            st.caption("Ensure LANGSMITH_API_KEY is set in .env")
         
         if st.button("🔄 Clear Chat History"):
             st.session_state.messages = []

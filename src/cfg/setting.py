@@ -41,10 +41,28 @@ class Settings(BaseSettings):
     LANGSMITH_API_KEY: Optional[str] = os.getenv("LANGSMITH_API_KEY")
     LANGSMITH_PROJECT: str = os.getenv("LANGSMITH_PROJECT", "weather-ai")
     LANGSMITH_ENDPOINT: str = os.getenv("LANGSMITH_ENDPOINT", "https://api.smith.langchain.com")
+    LANGSMITH_TRACING_ENABLED: bool = bool(os.getenv("LANGSMITH_API_KEY", ""))  # Only enable if API key is set
     
     # Application Settings
     DEBUG: bool = os.getenv("DEBUG", "False").lower() == "true"
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
+    
+    def validate_langsmith(self) -> tuple[bool, str]:
+        """Validate LangSmith configuration.
+        
+        Returns:
+            tuple: (is_valid, message)
+        """
+        if not self.LANGSMITH_API_KEY:
+            return False, "LANGSMITH_API_KEY not configured"
+        
+        if not self.LANGSMITH_PROJECT:
+            return False, "LANGSMITH_PROJECT not configured"
+        
+        if not self.LANGSMITH_ENDPOINT:
+            return False, "LANGSMITH_ENDPOINT not configured"
+        
+        return True, "LangSmith configured correctly"
     
     class Config:
         env_file = ".env"

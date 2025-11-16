@@ -8,9 +8,14 @@ from src.app.nodes import (
     execute_llm_processing,
     route_query,
 )
+from src.app.tools.langsmith_client import get_langsmith_client
 import logging
+import os
 
 logger = logging.getLogger(__name__)
+
+# Initialize LangSmith client for automatic tracing
+langsmith_manager = get_langsmith_client()
 
 
 def create_graph() -> StateGraph:
@@ -82,7 +87,7 @@ class PipelineExecutor:
         raise TypeError(f"Unexpected state type from LangGraph: {type(result)}")
 
     def execute(self, query: str) -> PipelineState:
-        """Execute pipeline for one query."""
+        """Execute pipeline for one query with automatic LangSmith tracing."""
         from src.app.state import create_initial_state
         import time
 
@@ -92,6 +97,11 @@ class PipelineExecutor:
         start = time.time()
 
         try:
+            # Set LangSmith tracing context if enabled
+            if langsmith_manager.is_enabled():
+                os.environ["LANGSMITH_TRACING"] = "true"
+                logger.info("LangSmith tracing enabled for this run")
+            
             result = self.graph.invoke(state)
 
             # Convert dict → PipelineState always
@@ -104,12 +114,42 @@ class PipelineExecutor:
                 f"Pipeline execution completed in {final_state.processing_time:.2f}s"
             )
 
+            # Log to LangSmith if enabled
+            if langsmith_manager.is_enabled():
+                try:
+                    run_data = {
+                        "query": query,
+                        "response": final_state.llm_response or "",
+                        "query_type": final_state.query_type.value if final_state.query_type else "unknown",
+                        "processing_time": final_state.processing_time,
+                        "documents_retrieved": len(final_state.retrieved_documents),
+                        "weather_location": final_state.weather_location,
+                        "success": True,
+                    }
+                    langsmith_manager.log_run(run_data)
+                    logger.debug("Run logged to LangSmith")
+                except Exception as e:
+                    logger.warning(f"Failed to log run to LangSmith: {e}")
+
             return final_state
 
         except Exception as e:
             logger.error(f"Error executing pipeline: {e}")
             state.set_error(f"Pipeline execution error: {str(e)}")
             state.processing_time = time.time() - start
+            
+            # Log error to LangSmith if enabled
+            if langsmith_manager.is_enabled():
+                try:
+                    run_data = {
+                        "query": query,
+                        "error": str(e),
+                        "success": False,
+                    }
+                    langsmith_manager.log_run(run_data)
+                except Exception as log_error:
+                    logger.warning(f"Failed to log error to LangSmith: {log_error}")
+            
             return state
 
     def execute_stream(self, query: str):

@@ -1,6 +1,7 @@
 """LangGraph nodes for the pipeline."""
 import re
 import logging
+import json
 from typing import Optional, Any
 from datetime import datetime
 from langchain_ollama import ChatOllama, OllamaEmbeddings
@@ -15,9 +16,11 @@ from src.app.prompts import (
 )
 from src.app.tools.weather import WeatherClient
 from src.app.tools.qdrant_store import QdrantVectorStore
+from src.app.tools.langsmith_client import get_langsmith_client
 from src.cfg.setting import get_settings
 
 logger = logging.getLogger(__name__)
+langsmith_manager = get_langsmith_client()
 
 
 # ---------------------------
@@ -97,12 +100,15 @@ class NodeExecutor:
         self.vector_store = QdrantVectorStore()
 
     def router_node(self, state: PipelineState) -> PipelineState:
-        """Route query to appropriate handler."""
+        """Route query to appropriate handler with detailed tracing."""
         logger.info("Executing router node")
 
         try:
-            # Use LLM to classify query
+            # 📊 STEP 1: Router LLM Call - Log the prompt and decision
             router_prompt = ROUTER_PROMPT.format(query=state.query)
+            
+            logger.debug(f"Router Prompt:\n{router_prompt}")
+            
             classification = safe_invoke(self.llm, router_prompt)
 
             if not classification:
@@ -119,7 +125,18 @@ class NodeExecutor:
                 state.query_type = QueryType.GENERAL
 
             logger.info(f"Classified query as: {state.query_type}")
-            state.intermediate_steps["router"] = str(state.query_type)
+            
+            # 📊 Store detailed router tracing info
+            state.intermediate_steps["router"] = {
+                "query": state.query,
+                "prompt": router_prompt[:200] + "..." if len(router_prompt) > 200 else router_prompt,
+                "llm_response": classification[:100] + "..." if len(classification) > 100 else classification,
+                "decision": state.query_type.value,
+            }
+            
+            # Log to LangSmith if enabled
+            if langsmith_manager.is_enabled():
+                logger.debug(f"Router decision traced: {state.query_type.value}")
 
         except Exception as e:
             logger.error(f"Error in router node: {e}")
@@ -128,81 +145,167 @@ class NodeExecutor:
         return state
 
     def weather_node(self, state: PipelineState) -> PipelineState:
-        """Fetch weather data."""
+        """Fetch weather data with detailed tracing."""
         logger.info("Executing weather node")
 
         try:
-            # Extract location from query
+            # 📊 STEP 2: Tool Call - Weather API Request
             location = self._extract_location(state.query)
             if not location:
                 location = "London"  # Default location
 
             state.weather_location = location
+            logger.debug(f"Extracted location: {location}")
 
-            # Fetch weather
+            # 📊 API Call & Response
             weather_data = self.weather_client.get_current_weather(location)
+            
             if weather_data:
                 state.weather_data = weather_data
                 logger.info(f"Fetched weather for {location}")
-                state.intermediate_steps["weather_fetched"] = True
+                
+                # 📊 Store detailed weather tracing
+                state.intermediate_steps["weather"] = {
+                    "api": "OpenWeatherMap",
+                    "location": location,
+                    "request": f"GET /current_weather?location={location}",
+                    "response": {
+                        "temperature": weather_data.get("temperature"),
+                        "feels_like": weather_data.get("feels_like"),
+                        "humidity": weather_data.get("humidity"),
+                        "wind_speed": weather_data.get("wind_speed"),
+                        "description": weather_data.get("description"),
+                    },
+                    "status": "success",
+                }
+                logger.debug(f"Weather API response: {weather_data}")
             else:
                 logger.warning(f"Failed to fetch weather for {location}")
-                state.intermediate_steps["weather_fetched"] = False
+                state.intermediate_steps["weather"] = {
+                    "api": "OpenWeatherMap",
+                    "location": location,
+                    "status": "failed",
+                    "error": "No data returned from API",
+                }
 
         except Exception as e:
             logger.error(f"Error in weather node: {e}")
             state.set_error(f"Weather fetch error: {str(e)}")
+            state.intermediate_steps["weather"] = {
+                "status": "error",
+                "error": str(e),
+            }
 
         return state
 
     def rag_node(self, state: PipelineState) -> PipelineState:
-        """Retrieve documents from knowledge base."""
+        """Retrieve documents from knowledge base with detailed tracing."""
         logger.info("Executing RAG node")
 
         try:
+            # 📊 STEP 3: RAG Retrieval - Document Search
+            logger.debug(f"Searching for documents matching: {state.query}")
+            
             # Generate query embedding
             query_embedding = self.embeddings.embed_query(state.query)
+            logger.debug(f"Query embedding generated (dimension: {len(query_embedding)})")
 
-            # Search vector store
+            # 📊 Vector Search & Retrieval Results
             documents = self.vector_store.search(query_embedding, limit=5)
 
             if documents:
-                state.retrieved_documents = documents
                 logger.info(f"Retrieved {len(documents)} documents")
-                state.intermediate_steps["documents_retrieved"] = len(documents)
+                
+                # 📊 Store detailed RAG tracing with scores and source info
+                retrieved_docs_trace = []
+                for i, doc in enumerate(documents, 1):
+                    doc_trace = {
+                        "rank": i,
+                        "source": doc.get("source", "Unknown"),
+                        "page": doc.get("page", "N/A"),
+                        "relevance_score": doc.get("score", 0.0),
+                        "snippet": doc.get("content", "")[:150] + "..." if len(doc.get("content", "")) > 150 else doc.get("content", ""),
+                    }
+                    retrieved_docs_trace.append(doc_trace)
+                    logger.debug(f"Doc {i}: {doc_trace['source']} (p. {doc_trace['page']}) - Score: {doc_trace['relevance_score']:.2f}")
+                
+                state.intermediate_steps["rag"] = {
+                    "query": state.query,
+                    "vector_search": {
+                        "collection": "weather_knowledge",
+                        "limit": 5,
+                        "results_found": len(documents),
+                    },
+                    "documents": retrieved_docs_trace,
+                    "status": "success",
+                }
+                state.retrieved_documents = documents
             else:
                 logger.warning("No documents retrieved")
-                state.intermediate_steps["documents_retrieved"] = 0
+                state.intermediate_steps["rag"] = {
+                    "query": state.query,
+                    "vector_search": {
+                        "collection": "weather_knowledge",
+                        "limit": 5,
+                        "results_found": 0,
+                    },
+                    "documents": [],
+                    "status": "no_results",
+                }
 
         except Exception as e:
             logger.error(f"Error in RAG node: {e}")
             state.set_error(f"RAG retrieval error: {str(e)}")
+            state.intermediate_steps["rag"] = {
+                "status": "error",
+                "error": str(e),
+            }
 
         return state
 
     def llm_processing_node(self, state: PipelineState) -> PipelineState:
-        """Process with LLM based on query type."""
+        """Process with LLM based on query type with detailed tracing."""
         logger.info(f"Executing LLM processing node for {state.query_type}")
 
         try:
+            # 📊 STEP 4: Final Synthesis LLM Call
             system_prompt = get_system_prompt()
+            user_prompt = None
+            context_used = None
 
             if state.query_type == QueryType.WEATHER:
                 if state.weather_data:
                     weather_info = format_weather_data(state.weather_data)
                     user_prompt = get_weather_response_prompt(state.query, weather_info)
+                    context_used = {
+                        "type": "weather",
+                        "location": state.weather_location,
+                        "data": state.weather_data,
+                    }
                 else:
                     user_prompt = f"Unable to fetch weather data. Please try again. User query: {state.query}"
+                    context_used = {"type": "weather", "status": "failed"}
 
             elif state.query_type == QueryType.KNOWLEDGE:
                 if state.retrieved_documents:
                     context = format_rag_context(state.retrieved_documents)
                     user_prompt = get_rag_response_prompt(state.query, context)
+                    context_used = {
+                        "type": "rag",
+                        "documents_used": len(state.retrieved_documents),
+                        "doc_sources": [d.get("source", "Unknown") for d in state.retrieved_documents],
+                    }
                 else:
                     user_prompt = f"No relevant documents found in knowledge base. User query: {state.query}"
+                    context_used = {"type": "rag", "status": "no_documents"}
 
             else:  # GENERAL
                 user_prompt = state.query
+                context_used = {"type": "general"}
+
+            # 📊 Log LLM prompts for tracing
+            logger.debug(f"System Prompt:\n{system_prompt}")
+            logger.debug(f"User Prompt:\n{user_prompt}")
 
             # Get LLM response (safe to different return types)
             messages = [
@@ -214,11 +317,30 @@ class NodeExecutor:
             state.llm_response = llm_text
 
             logger.info("LLM processing completed")
+            logger.debug(f"LLM Response:\n{llm_text}")
+            
+            # 📊 Store detailed LLM synthesis tracing
+            state.intermediate_steps["synthesis"] = {
+                "llm_model": self.settings.LLM_MODEL,
+                "query_type": state.query_type.value,
+                "context_used": context_used,
+                "prompts": {
+                    "system": system_prompt[:100] + "..." if len(system_prompt) > 100 else system_prompt,
+                    "user": user_prompt[:200] + "..." if len(user_prompt) > 200 else user_prompt,
+                },
+                "response": llm_text[:300] + "..." if len(llm_text) > 300 else llm_text,
+                "status": "success",
+            }
+            
             state.add_message(MessageRole.ASSISTANT, state.llm_response)
 
         except Exception as e:
             logger.error(f"Error in LLM processing node: {e}")
             state.set_error(f"LLM processing error: {str(e)}")
+            state.intermediate_steps["synthesis"] = {
+                "status": "error",
+                "error": str(e),
+            }
 
         return state
 

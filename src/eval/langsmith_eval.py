@@ -1,7 +1,6 @@
 """LangSmith evaluation and tracing."""
 from typing import List, Dict, Any, Optional
-from langsmith import Client, run_on_dataset
-from langsmith.schemas import Example, ExampleBase
+from src.app.tools.langsmith_client import get_langsmith_client
 from src.app.graph import run_pipeline
 from src.cfg.setting import get_settings
 import logging
@@ -44,46 +43,36 @@ class EvaluationDataset:
     def __init__(self):
         """Initialize evaluation dataset."""
         self.settings = get_settings()
-        self.client = None
+        self.client_manager = get_langsmith_client()
+        self.client = self.client_manager.get_client()
         
-        if self.settings.LANGSMITH_API_KEY:
-            try:
-                self.client = Client(
-                    api_key=self.settings.LANGSMITH_API_KEY,
-                    api_url=self.settings.LANGSMITH_ENDPOINT,
-                )
-                logger.info("Initialized LangSmith client")
-            except Exception as e:
-                logger.warning(f"Failed to initialize LangSmith client: {e}")
+        if self.client_manager.is_enabled():
+            logger.info("LangSmith evaluation dataset manager initialized")
+        else:
+            logger.warning(f"LangSmith not available: {self.client_manager.get_error_message()}")
     
     def create_dataset(self, dataset_name: str = "weather_ai_test") -> Optional[str]:
         """Create evaluation dataset in LangSmith."""
-        if not self.client:
+        if not self.client_manager.is_enabled():
             logger.warning("LangSmith client not available")
             return None
         
         try:
-            # Create dataset
-            dataset = self.client.create_dataset(
+            # Use the helper method from client manager
+            examples = [
+                {
+                    "inputs": {"query": test_case["query"]},
+                    "outputs": {"category": test_case["category"]},
+                }
+                for test_case in self.TEST_CASES
+            ]
+            
+            dataset_id = self.client_manager.create_evaluation_dataset(
                 dataset_name=dataset_name,
                 description="Test dataset for Weather AI pipeline evaluation",
+                examples=examples,
             )
-            logger.info(f"Created dataset: {dataset.name}")
-            
-            # Add test cases
-            for test_case in self.TEST_CASES:
-                self.client.create_example(
-                    inputs={"query": test_case["query"]},
-                    outputs={"category": test_case["category"]},
-                    metadata={
-                        "expected_contains": test_case["expected_contains"],
-                        "category": test_case["category"],
-                    },
-                    dataset_id=dataset.id,
-                )
-            
-            logger.info(f"Added {len(self.TEST_CASES)} test cases to dataset")
-            return dataset.id
+            return dataset_id
         
         except Exception as e:
             logger.error(f"Error creating dataset: {e}")
@@ -91,11 +80,15 @@ class EvaluationDataset:
     
     def get_or_create_dataset(self, dataset_name: str = "weather_ai_test") -> Optional[str]:
         """Get existing dataset or create new one."""
-        if not self.client:
+        if not self.client_manager.is_enabled():
             logger.warning("LangSmith client not available")
             return None
         
         try:
+            if not self.client:
+                logger.warning("LangSmith client is None")
+                return None
+            
             # Try to get existing dataset
             datasets = self.client.list_datasets(dataset_name=dataset_name)
             for dataset in datasets:
