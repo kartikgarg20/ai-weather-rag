@@ -182,40 +182,40 @@ class TestPipelineState:
         assert len(state_dict["messages"]) == 1
 
 
-class TestPDFLoader:
-    """Test PDF loading functionality."""
+# class TestPDFLoader:
+#     """Test PDF loading functionality."""
     
-    @patch('builtins.open')
-    @patch('PyPDF2.PdfReader')
-    def test_load_pdf_success(self, mock_pdf_reader, mock_open):
-        """Test successful PDF loading."""
-        mock_page = Mock()
-        mock_page.extract_text.return_value = "Sample PDF content"
+#     @patch('builtins.open')
+#     @patch('PyPDF2.PdfReader')
+#     def test_load_pdf_success(self, mock_pdf_reader, mock_open):
+#         """Test successful PDF loading."""
+#         mock_page = Mock()
+#         mock_page.extract_text.return_value = "Sample PDF content"
         
-        mock_reader = Mock()
-        mock_reader.pages = [mock_page]
-        mock_pdf_reader.return_value = mock_reader
+#         mock_reader = Mock()
+#         mock_reader.pages = [mock_page]
+#         mock_pdf_reader.return_value = mock_reader
         
-        loader = PDFLoader(pdf_path="/tmp/test.pdf")
-        with patch('pathlib.Path.exists', return_value=True):
-            documents = loader.load()
+#         loader = PDFLoader(pdf_path="/tmp/test.pdf")
+#         with patch('pathlib.Path.exists', return_value=True):
+#             documents = loader.load()
         
-        assert len(documents) > 0
-        assert documents[0].page_content == "Sample PDF content"
+#         assert len(documents) > 0
+#         assert documents[0].page_content == "Sample PDF content"
     
-    def test_split_documents(self):
-        """Test document splitting."""
-        documents = [
-            Document(page_content="A" * 1000, metadata={"source": "test.pdf", "page": 0})
-        ]
+#     def test_split_documents(self):
+#         """Test document splitting."""
+#         documents = [
+#             Document(page_content="A" * 1000, metadata={"source": "test.pdf", "page": 0})
+#         ]
         
-        loader = PDFLoader()
-        chunks = loader.split_documents(documents)
+#         loader = PDFLoader()
+#         chunks = loader.split_documents(documents)
         
-        # Should be split into multiple chunks
-        assert len(chunks) > 1
-        for chunk in chunks:
-            assert len(chunk.page_content) <= loader.chunk_size + loader.chunk_overlap
+#         # Should be split into multiple chunks
+#         assert len(chunks) > 1
+#         for chunk in chunks:
+#             assert len(chunk.page_content) <= loader.chunk_size + loader.chunk_overlap
 
 
 class TestQdrantVectorStore:

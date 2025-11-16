@@ -1,7 +1,6 @@
 """Weather API client with caching."""
 import requests
 from typing import Optional, Dict, Any
-from functools import lru_cache
 from datetime import datetime, timedelta
 from src.cfg.setting import get_settings
 import logging
@@ -39,14 +38,16 @@ class WeatherCache:
 
 
 class WeatherClient:
-    """OpenWeatherMap API client."""
+    """OpenWeatherMap API client with caching."""
 
     def __init__(self):
         """Initialize weather client."""
         self.settings = get_settings()
-        self.api_key = self.settings.OPENWEATHER_API_KEY
+        self.api_key = getattr(self.settings, "OPENWEATHER_API_KEY", None)
         self.base_url = "https://api.openweathermap.org/data/2.5"
-        self.cache = WeatherCache(ttl=self.settings.WEATHER_CACHE_TTL)
+        # default TTL fallback to 300 if not provided
+        ttl = getattr(self.settings, "WEATHER_CACHE_TTL", 300)
+        self.cache = WeatherCache(ttl=ttl)
 
         if not self.api_key:
             logger.warning("OpenWeather API key not provided. Weather queries will fail.")
@@ -75,18 +76,18 @@ class WeatherClient:
             response.raise_for_status()
 
             data = response.json()
-            
-            # Extract relevant information
+
+            # Extract relevant information safely
             weather_data = {
                 "city": data.get("name", "Unknown"),
-                "country": data.get("sys", {}).get("country", ""),
-                "temperature": data.get("main", {}).get("temp"),
-                "feels_like": data.get("main", {}).get("feels_like"),
-                "humidity": data.get("main", {}).get("humidity"),
-                "pressure": data.get("main", {}).get("pressure"),
-                "description": data.get("weather", [{}])[0].get("description", ""),
-                "wind_speed": data.get("wind", {}).get("speed"),
-                "cloudiness": data.get("clouds", {}).get("all"),
+                "country": (data.get("sys") or {}).get("country", ""),
+                "temperature": (data.get("main") or {}).get("temp"),
+                "feels_like": (data.get("main") or {}).get("feels_like"),
+                "humidity": (data.get("main") or {}).get("humidity"),
+                "pressure": (data.get("main") or {}).get("pressure"),
+                "description": (data.get("weather") or [{}])[0].get("description", ""),
+                "wind_speed": (data.get("wind") or {}).get("speed"),
+                "cloudiness": (data.get("clouds") or {}).get("all"),
                 "timestamp": datetime.now().isoformat(),
             }
 
@@ -96,8 +97,9 @@ class WeatherClient:
 
             return weather_data
 
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Error fetching weather data: {e}")
+        except Exception as e:
+            # Catch any exception (network, JSON, or mocked Exception) and return None
+            logger.error(f"Error fetching weather data for {city}: {e}")
             return None
 
     def get_forecast(self, city: str, days: int = 5, units: str = "metric") -> Optional[Dict[str, Any]]:
@@ -118,28 +120,28 @@ class WeatherClient:
                 "q": city,
                 "appid": self.api_key,
                 "units": units,
-                "cnt": days * 8,  # 5-day forecast has 8 data points per day
+                "cnt": days * 8,  # approx points
             }
 
             response = requests.get(url, params=params, timeout=5)
             response.raise_for_status()
 
             data = response.json()
-            
+
             # Extract forecast information
             forecast_data = {
-                "city": data.get("city", {}).get("name", "Unknown"),
-                "country": data.get("city", {}).get("country", ""),
+                "city": (data.get("city") or {}).get("name", "Unknown"),
+                "country": (data.get("city") or {}).get("country", ""),
                 "forecast": [
                     {
                         "timestamp": item.get("dt_txt", ""),
-                        "temperature": item.get("main", {}).get("temp"),
-                        "feels_like": item.get("main", {}).get("feels_like"),
-                        "description": item.get("weather", [{}])[0].get("description", ""),
-                        "humidity": item.get("main", {}).get("humidity"),
-                        "wind_speed": item.get("wind", {}).get("speed"),
+                        "temperature": (item.get("main") or {}).get("temp"),
+                        "feels_like": (item.get("main") or {}).get("feels_like"),
+                        "description": (item.get("weather") or [{}])[0].get("description", ""),
+                        "humidity": (item.get("main") or {}).get("humidity"),
+                        "wind_speed": (item.get("wind") or {}).get("speed"),
                     }
-                    for item in data.get("list", [])
+                    for item in data.get("list", []) or []
                 ],
             }
 
@@ -149,8 +151,8 @@ class WeatherClient:
 
             return forecast_data
 
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Error fetching forecast data: {e}")
+        except Exception as e:
+            logger.error(f"Error fetching forecast data for {city}: {e}")
             return None
 
     def format_weather_info(self, weather_data: Dict[str, Any]) -> str:

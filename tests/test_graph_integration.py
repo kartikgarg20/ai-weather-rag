@@ -1,4 +1,5 @@
 """Integration tests for LangGraph pipeline."""
+from types import SimpleNamespace
 import pytest
 from unittest.mock import Mock, patch
 from src.app.state import PipelineState, QueryType, create_initial_state
@@ -36,7 +37,9 @@ class TestPipelineExecution:
         """Test complete weather query pipeline."""
         # Mock LLM for router and processing
         mock_llm = Mock()
-        mock_llm.invoke.side_effect = ["WEATHER", "London has a temperature of 10°C"]
+        mock_llm.invoke.side_effect = [SimpleNamespace(content="WEATHER"),
+    SimpleNamespace(content="London has a temperature of 10°C"),
+]
         mock_llm_class.return_value = mock_llm
         
         # Mock embeddings
@@ -80,7 +83,10 @@ class TestPipelineExecution:
         """Test complete knowledge query pipeline."""
         # Mock LLM for router and processing
         mock_llm = Mock()
-        mock_llm.invoke.side_effect = ["KNOWLEDGE", "The document contains information about..."]
+        mock_llm.invoke.side_effect =  [
+    SimpleNamespace(content="KNOWLEDGE"),
+    SimpleNamespace(content="The document contains information about..."),
+]
         mock_llm_class.return_value = mock_llm
         
         # Mock embeddings

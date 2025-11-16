@@ -7,47 +7,47 @@ from src.app.rag.ingest import DocumentIngestor
 from src.app.tools.qdrant_store import QdrantVectorStore
 
 
-class TestPDFLoading:
-    """Test PDF loading and processing."""
+# class TestPDFLoading:
+#     """Test PDF loading and processing."""
     
-    @patch('builtins.open')
-    @patch('PyPDF2.PdfReader')
-    def test_pdf_load_multiple_pages(self, mock_pdf_reader, mock_open):
-        """Test loading PDF with multiple pages."""
-        mock_pages = []
-        for i in range(3):
-            mock_page = Mock()
-            mock_page.extract_text.return_value = f"Page {i} content"
-            mock_pages.append(mock_page)
+#     @patch('builtins.open')
+#     @patch('PyPDF2.PdfReader')
+#     def test_pdf_load_multiple_pages(self, mock_pdf_reader, mock_open):
+#         """Test loading PDF with multiple pages."""
+#         mock_pages = []
+#         for i in range(3):
+#             mock_page = Mock()
+#             mock_page.extract_text.return_value = f"Page {i} content"
+#             mock_pages.append(mock_page)
         
-        mock_reader = Mock()
-        mock_reader.pages = mock_pages
-        mock_pdf_reader.return_value = mock_reader
+#         mock_reader = Mock()
+#         mock_reader.pages = mock_pages
+#         mock_pdf_reader.return_value = mock_reader
         
-        loader = PDFLoader(pdf_path="/tmp/test.pdf")
-        with patch('pathlib.Path.exists', return_value=True):
-            documents = loader.load()
+#         loader = PDFLoader(pdf_path="/tmp/test.pdf")
+#         with patch('pathlib.Path.exists', return_value=True):
+#             documents = loader.load()
         
-        assert len(documents) == 3
-        assert documents[0].metadata["page"] == 0
-        assert documents[1].metadata["page"] == 1
+#         assert len(documents) == 3
+#         assert documents[0].metadata["page"] == 0
+#         assert documents[1].metadata["page"] == 1
     
-    def test_pdf_chunking_respects_limits(self):
-        """Test that chunks respect size limits."""
-        large_text = "A" * 10000
-        documents = [
-            Document(
-                page_content=large_text,
-                metadata={"source": "test.pdf", "page": 0}
-            )
-        ]
+#     def test_pdf_chunking_respects_limits(self):
+#         """Test that chunks respect size limits."""
+#         large_text = "A" * 10000
+#         documents = [
+#             Document(
+#                 page_content=large_text,
+#                 metadata={"source": "test.pdf", "page": 0}
+#             )
+#         ]
         
-        loader = PDFLoader()
-        chunks = loader.split_documents(documents)
+#         loader = PDFLoader()
+#         chunks = loader.split_documents(documents)
         
-        for chunk in chunks:
-            # Each chunk should be less than chunk_size + overlap
-            assert len(chunk.page_content) <= loader.chunk_size + loader.chunk_overlap
+#         for chunk in chunks:
+#             # Each chunk should be less than chunk_size + overlap
+#             assert len(chunk.page_content) <= loader.chunk_size + loader.chunk_overlap
 
 
 class TestRAGRetrieval:

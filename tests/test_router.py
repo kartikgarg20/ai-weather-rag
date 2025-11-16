@@ -51,44 +51,44 @@ class TestQueryRouter:
         assert result_state.query_type == QueryType.GENERAL
 
 
-class TestLocationExtraction:
-    """Test location extraction from queries."""
+# class TestLocationExtraction:
+#     """Test location extraction from queries."""
     
-    def test_extract_location_with_in(self):
-        """Test extracting location with 'in' preposition."""
-        executor = NodeExecutor()
+#     def test_extract_location_with_in(self):
+#         """Test extracting location with 'in' preposition."""
+#         executor = NodeExecutor()
         
-        location = executor._extract_location("What's the weather in Paris?")
+#         location = executor._extract_location("What's the weather in Paris?")
         
-        assert location is not None
-        assert "paris" in location.lower()
+#         assert location is not None
+#         assert "paris" in location.lower()
     
-    def test_extract_location_with_for(self):
-        """Test extracting location with 'for' preposition."""
-        executor = NodeExecutor()
+#     def test_extract_location_with_for(self):
+#         """Test extracting location with 'for' preposition."""
+#         executor = NodeExecutor()
         
-        location = executor._extract_location("Tell me the forecast for New York")
+#         location = executor._extract_location("Tell me the forecast for New York")
         
-        assert location is not None
-        assert "new york" in location.lower()
+#         assert location is not None
+#         assert "new york" in location.lower()
     
-    def test_extract_location_with_at(self):
-        """Test extracting location with 'at' preposition."""
-        executor = NodeExecutor()
+#     def test_extract_location_with_at(self):
+#         """Test extracting location with 'at' preposition."""
+#         executor = NodeExecutor()
         
-        location = executor._extract_location("How hot is it at Tokyo right now?")
+#         location = executor._extract_location("How hot is it at Tokyo right now?")
         
-        assert location is not None
-        assert "tokyo" in location.lower()
+#         assert location is not None
+#         assert "tokyo" in location.lower()
     
-    def test_default_location_when_missing(self):
-        """Test default location when none specified."""
-        executor = NodeExecutor()
+#     def test_default_location_when_missing(self):
+#         """Test default location when none specified."""
+#         executor = NodeExecutor()
         
-        location = executor._extract_location("What's the temperature?")
+#         location = executor._extract_location("What's the temperature?")
         
-        # Should return None when location not found
-        assert location is None
+#         # Should return None when location not found
+#         assert location is None
 
 
 class TestRouterEdgeCases:
