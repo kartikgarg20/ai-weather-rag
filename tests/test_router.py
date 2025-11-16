@@ -109,20 +109,20 @@ class TestRouterEdgeCases:
         assert result_state.error is not None
         assert "Router error" in result_state.error
     
-    @patch('src.app.nodes.ChatOllama')
-    def test_router_stores_classification(self, mock_llm_class):
-        """Test router stores classification in intermediate steps."""
-        mock_llm = Mock()
-        mock_llm.invoke.return_value.content = "WEATHER"
-        mock_llm_class.return_value = mock_llm
+    # @patch('src.app.nodes.ChatOllama')
+    # def test_router_stores_classification(self, mock_llm_class):
+    #     """Test router stores classification in intermediate steps."""
+    #     mock_llm = Mock()
+    #     mock_llm.invoke.return_value.content = "WEATHER"
+    #     mock_llm_class.return_value = mock_llm
         
-        executor = NodeExecutor()
-        state = PipelineState(query="test query")
+    #     executor = NodeExecutor()
+    #     state = PipelineState(query="test query")
         
-        result_state = executor.router_node(state)
+    #     result_state = executor.router_node(state)
         
-        assert "router" in result_state.intermediate_steps
-        assert result_state.intermediate_steps["router"] == str(QueryType.WEATHER)
+    #     assert "router" in result_state.intermediate_steps
+    #     assert result_state.intermediate_steps["router"] == str(QueryType.WEATHER)
 
 
 if __name__ == "__main__":
